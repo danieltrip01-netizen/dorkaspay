@@ -7,7 +7,8 @@
     <title>Kartu Uang Sekolah</title>
     <style>
         @page {
-            size: 215mm 330mm; /* F4 */
+            size: 215mm 330mm;
+            /* F4 */
             margin: 5mm;
         }
 
@@ -18,7 +19,9 @@
             padding: 0;
         }
 
-        body { background: white; }
+        body {
+            background: white;
+        }
 
         .page-wrapper {
             width: 215mm;
@@ -26,8 +29,14 @@
             overflow: hidden;
         }
 
-        .page-break { page-break-after: always; }
-        .grid-container { display: block; width: 100%; }
+        .page-break {
+            page-break-after: always;
+        }
+
+        .grid-container {
+            display: block;
+            width: 100%;
+        }
 
         /* ── KARTU ── */
         .kartu {
@@ -42,7 +51,9 @@
             overflow: hidden;
         }
 
-        .clear-fix { clear: both; }
+        .clear-fix {
+            clear: both;
+        }
 
         /* ── KOP ── */
         .kop {
@@ -71,31 +82,71 @@
             vertical-align: middle;
         }
 
-        .kop-teks .yayasan      { font-size: 19px; font-weight: bold; }
-        .kop-teks .nama-sekolah { font-size: 17px; font-weight: bold; }
-        .kop-teks .alamat       { font-size: 11.5px; }
+        .kop-teks .yayasan {
+            font-size: 19px;
+            font-weight: bold;
+        }
+
+        .kop-teks .nama-sekolah {
+            font-size: 17px;
+            font-weight: bold;
+        }
+
+        .kop-teks .alamat {
+            font-size: 11.5px;
+        }
 
         /* ── JUDUL & INFO ── */
-        .judul-kartu { text-align: center; margin-bottom: 6px; }
-        .judul-kartu .judul {
-            font-size: 15px; font-weight: bold;
-            text-decoration: underline; text-transform: uppercase;
+        .judul-kartu {
+            text-align: center;
+            margin-bottom: 6px;
         }
-        .judul-kartu .tahun { font-size: 10.5px; font-weight: bold; }
 
-        .info-siswa { font-size: 12.5px; margin-bottom: 6px; }
-        .info-siswa table { width: 100%; border-collapse: collapse; }
-        .info-siswa td    { padding: 1px 0; }
-        .info-siswa .lbl  { width: 100px; }
-        .info-siswa .sep  { width: 8px; }
+        .judul-kartu .judul {
+            font-size: 15px;
+            font-weight: bold;
+            text-decoration: underline;
+            text-transform: uppercase;
+        }
+
+        .judul-kartu .tahun {
+            font-size: 10.5px;
+            font-weight: bold;
+        }
+
+        .info-siswa {
+            font-size: 12.5px;
+            margin-bottom: 6px;
+        }
+
+        .info-siswa table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .info-siswa td {
+            padding: 1px 0;
+        }
+
+        .info-siswa .lbl {
+            width: 100px;
+        }
+
+        .info-siswa .sep {
+            width: 8px;
+        }
 
         /* ── TABEL + WATERMARK ── */
-        .tabel-container { position: relative; }
+        .tabel-container {
+            position: relative;
+        }
 
         .watermark {
             position: absolute;
-            top: 50%; left: 50%;
-            margin-left: -120px; margin-top: -250px;
+            top: 50%;
+            left: 50%;
+            margin-left: -120px;
+            margin-top: -250px;
             width: 250px;
             opacity: 0.08;
             z-index: 0;
@@ -116,9 +167,15 @@
             text-align: center;
         }
 
-        .tabel-bulan th { background: #f0f0f0; font-size: 12px; }
+        .tabel-bulan th {
+            background: #f0f0f0;
+            font-size: 12px;
+        }
+
         .tabel-bulan .td-bulan {
-            text-align: left; font-weight: bold; padding-left: 3px;
+            text-align: left;
+            font-weight: bold;
+            padding-left: 3px;
         }
 
         /* ── FOOTER: QR kiri + TTD kanan ── */
@@ -159,11 +216,16 @@
             font-size: 12.5px;
         }
 
-        .ttd-wrapper { position: relative; height: 42px; margin-top: 2px; }
+        .ttd-wrapper {
+            position: relative;
+            height: 42px;
+            margin-top: 2px;
+        }
 
         .ttd-scan {
             position: absolute;
-            right: 0; top: -4px;
+            right: 0;
+            top: -4px;
             width: 55px;
             z-index: 2;
         }
@@ -185,192 +247,192 @@
 
 <body>
 
-@php
-    /*
-     * ── Urutkan kartu berdasarkan kelas ──────────────────────────────────────
-     */
-    $allItems = collect($chunks)->collapse();
+    @php
+        /*
+         * ── Urutkan kartu berdasarkan kelas ──────────────────────────────────────
+         */
+        $allItems = collect($chunks)->collapse();
 
-    $sorted = $allItems->sortBy(function ($item) {
-        $kelas = $item['kelas_nama'] ?? '';
-        preg_match('/^(\d+)(.*)/u', trim($kelas), $m);
-        if ($m) {
-            return str_pad($m[1], 4, '0', STR_PAD_LEFT) . strtoupper($m[2]);
-        }
-        return 'ZZZZ' . strtoupper($kelas);
-    })->values();
+        $sorted = $allItems
+            ->sortBy(function ($item) {
+                $kelas = $item['kelas_nama'] ?? '';
+                preg_match('/^(\d+)(.*)/u', trim($kelas), $m);
+                if ($m) {
+                    return str_pad($m[1], 4, '0', STR_PAD_LEFT) . strtoupper($m[2]);
+                }
+                return 'ZZZZ' . strtoupper($kelas);
+            })
+            ->values();
 
-    $chunks = $sorted->chunk(4);
-@endphp
+        $chunks = $sorted->chunk(4);
+    @endphp
 
-@foreach ($chunks as $chunk)
-    <div class="page-wrapper {{ !$loop->last ? 'page-break' : '' }}">
-        <div class="grid-container">
+    @foreach ($chunks as $chunk)
+        <div class="page-wrapper {{ !$loop->last ? 'page-break' : '' }}">
+            <div class="grid-container">
 
-            @foreach ($chunk as $index => $item)
-            @php
-                $siswa      = $item['siswa'];
-                $tabel      = $item['tabel_bulan'];
-                $jenjang    = $siswa->jenjang ?? 'SD';
-                $kelasNama  = $item['kelas_nama'];
-                $nomSpp     = $item['nominal_spp'];
-                $nomMamin   = $item['nominal_mamin'];
-                $nomDonatur = $item['nominal_donator'];
+                @foreach ($chunk as $index => $item)
+                    @php
+                        $siswa = $item['siswa'];
+                        $tabel = $item['tabel_bulan'];
+                        $jenjang = $siswa->jenjang ?? 'SD';
+                        $kelasNama = $item['kelas_nama'];
+                        $nomSpp = $item['nominal_spp'];
+                        $nomMamin = $item['nominal_mamin'];
+                        $nomDonatur = $item['nominal_donator'];
 
-                $logoData    = $logoDataMap[$jenjang]    ?? '';
-                $ttdData     = $ttdDataMap[$jenjang]     ?? '';
-                $kepsek      = $kepsekMap[$jenjang]      ?? 'Kepala Sekolah';
-                $namaYayasan = $namaYayasanMap[$jenjang] ?? '';
-                $namaSekolah = $namaSekolahMap[$jenjang] ?? $jenjang;
-                $alamat      = $alamatMap[$jenjang]      ?? '';
-                $kotaKartu   = $kotaMap[$jenjang]        ?? '';
+                        $logoData = $logoDataMap[$jenjang] ?? '';
+                        $ttdData = $ttdDataMap[$jenjang] ?? '';
+                        $kepsek = $kepsekMap[$jenjang] ?? 'Kepala Sekolah';
+                        $namaYayasan = $namaYayasanMap[$jenjang] ?? '';
+                        $namaSekolah = $namaSekolahMap[$jenjang] ?? $jenjang;
+                        $alamat = $alamatMap[$jenjang] ?? '';
+                        $kotaKartu = $kotaMap[$jenjang] ?? '';
 
-                // QR sudah di-generate di controller sebagai data URI
-                $qrSrc = $item['qr_src'] ?? '';
-            @endphp
+                        // QR sudah di-generate di controller sebagai data URI
+                        $qrSrc = $item['qr_src'] ?? '';
+                    @endphp
 
-                <div class="kartu">
+                    <div class="kartu">
 
-                    {{-- KOP --}}
-                    <div class="kop">
-                        <div class="kop-logo-cell">
-                            @if($logoData)
-                                <img src="{{ $logoData }}" class="kop-logo" alt="Logo">
-                            @endif
-                        </div>
-                        <div class="kop-teks-cell">
-                            <div class="kop-teks">
-                                <div class="yayasan">{{ strtoupper($namaYayasan) }}</div>
-                                <div class="nama-sekolah">{{ strtoupper($namaSekolah) }}</div>
-                                <div class="alamat">{{ strtoupper($alamat) }}</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {{-- JUDUL --}}
-                    <div class="judul-kartu">
-                        <div class="judul">Kartu Uang Sekolah</div>
-                        <div class="tahun">TAHUN PELAJARAN {{ $tahunAjaran }}/{{ $tahunAjaran + 1 }}</div>
-                    </div>
-
-                    {{-- INFO SISWA --}}
-                    <div class="info-siswa">
-                        <table>
-                            <tr>
-                                <td class="lbl">NAMA</td>
-                                <td class="sep">:</td>
-                                <td><strong>{{ strtoupper($siswa->nama) }}</strong></td>
-                            </tr>
-                            <tr>
-                                <td class="lbl">KELAS</td>
-                                <td class="sep">:</td>
-                                <td>{{ $kelasNama }}</td>
-                            </tr>
-                            <tr>
-                                <td class="lbl">UANG SEKOLAH</td>
-                                <td class="sep">:</td>
-                                <td>
-                                    Rp {{ number_format($nomSpp, 0, ',', '.') }}
-                                    @if($nomMamin > 0)
-                                        + Rp {{ number_format($nomMamin, 0, ',', '.') }} (mamin)
-                                    @endif
-                                </td>
-                            </tr>
-                        </table>
-                    </div>
-
-                    {{-- TABEL BULAN --}}
-                    <div class="tabel-container">
-                        @if($logoData)
-                            <img src="{{ $logoData }}" class="watermark" alt="">
-                        @endif
-                        <table class="tabel-bulan">
-                            <thead>
-                                <tr>
-                                    <th width="16%" height="20px">Bulan</th>
-                                    <th width="18%">Uang Sekolah</th>
-                                    <th width="14%">Donatur</th>
-                                    <th width="18%">Yang dibayar</th>
-                                    <th width="18%">Tanggal</th>
-                                    <th width="16%">Paraf</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @php $sudahTampilNominal = false; @endphp
-                                @foreach ($tabel as $row)
-                                <tr>
-                                    <td class="td-bulan" style="height:12px">
-                                        {{ $row['bulan'] }}
-                                    </td>
-                                    <td>
-                                        @if(!$sudahTampilNominal && $row['aktif'])
-                                            {{ number_format($row['uang_sekolah'], 0, ',', '.') }}
-                                        @endif
-                                    </td>
-                                    <td>
-                                        @if(!$sudahTampilNominal && $row['aktif'] && $row['donatur'] > 0)
-                                            {{ number_format($row['donatur'], 0, ',', '.') }}
-                                        @endif
-                                    </td>
-                                    <td>
-                                        @if(!$sudahTampilNominal && $row['aktif'])
-                                            {{ number_format(
-                                                $row['uang_sekolah'] - $row['donatur'] + $row['mamin'],
-                                                0, ',', '.'
-                                            ) }}
-                                            @php $sudahTampilNominal = true; @endphp
-                                        @endif
-                                    </td>
-                                    <td>
-                                        @if($row['tanggal_bayar'])
-                                            {{ $row['tanggal_bayar'] }}
-                                        @endif
-                                    </td>
-                                    <td></td>
-                                </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {{-- FOOTER: QR kiri + TTD kanan --}}
-                    <div class="footer-container">
-
-                        <div class="qr-cell">
-                            <img src="{{ $qrSrc }}" class="qr-img" alt="QR">
-                        </div>
-
-                        <div class="ttd-cell">
-                            <div>{{ $kotaKartu }}, {{ \Carbon\Carbon::now()->translatedFormat('F Y') }}</div>
-                            <div>Kepala Sekolah,</div>
-                            <div class="ttd-wrapper">
-                                @if($ttdData)
-                                    <img src="{{ $ttdData }}" class="ttd-scan" alt="ttd">
+                        {{-- KOP --}}
+                        <div class="kop">
+                            <div class="kop-logo-cell">
+                                @if ($logoData)
+                                    <img src="{{ $logoData }}" class="kop-logo" alt="Logo">
                                 @endif
-                                <div class="nama-kepsek">{{ $kepsek }}</div>
+                            </div>
+                            <div class="kop-teks-cell">
+                                <div class="kop-teks">
+                                    <div class="yayasan">{{ strtoupper($namaYayasan) }}</div>
+                                    <div class="nama-sekolah">{{ strtoupper($namaSekolah) }}</div>
+                                    <div class="alamat">{{ strtoupper($alamat) }}</div>
+                                </div>
                             </div>
                         </div>
 
-                    </div>
+                        {{-- JUDUL --}}
+                        <div class="judul-kartu">
+                            <div class="judul">Kartu Uang Sekolah</div>
+                            <div class="tahun">TAHUN PELAJARAN {{ $tahunAjaran }}/{{ $tahunAjaran + 1 }}</div>
+                        </div>
 
-                </div>{{-- .kartu --}}
+                        {{-- INFO SISWA --}}
+                        <div class="info-siswa">
+                            <table>
+                                <tr>
+                                    <td class="lbl">NAMA</td>
+                                    <td class="sep">:</td>
+                                    <td><strong>{{ strtoupper($siswa->nama) }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <td class="lbl">KELAS</td>
+                                    <td class="sep">:</td>
+                                    <td>{{ $kelasNama }}</td>
+                                </tr>
+                                <tr>
+                                    <td class="lbl">UANG SEKOLAH</td>
+                                    <td class="sep">:</td>
+                                    <td>
+                                        Rp {{ number_format($nomSpp, 0, ',', '.') }}
+                                        @if ($nomMamin > 0)
+                                            + Rp {{ number_format($nomMamin, 0, ',', '.') }} (mamin)
+                                        @endif
+                                    </td>
+                                </tr>
+                            </table>
+                        </div>
 
-                @if(($index + 1) % 2 == 0)
-                    <div class="clear-fix"></div>
-                @endif
-            @endforeach
+                        {{-- TABEL BULAN --}}
+                        <div class="tabel-container">
+                            @if ($logoData)
+                                <img src="{{ $logoData }}" class="watermark" alt="">
+                            @endif
+                            <table class="tabel-bulan">
+                                <thead>
+                                    <tr>
+                                        <th width="16%" height="20px">Bulan</th>
+                                        <th width="18%">Uang Sekolah</th>
+                                        <th width="14%">Donatur</th>
+                                        <th width="18%">Yang dibayar</th>
+                                        <th width="18%">Tanggal</th>
+                                        <th width="16%">Paraf</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @php $sudahTampilNominal = false; @endphp
+                                    @foreach ($tabel as $row)
+                                        <tr>
+                                            <td class="td-bulan" style="height:12px">
+                                                {{ $row['bulan'] }}
+                                            </td>
+                                            <td>
+                                                @if (!$sudahTampilNominal && $row['aktif'])
+                                                    {{ number_format($row['uang_sekolah'], 0, ',', '.') }}
+                                                @endif
+                                            </td>
+                                            <td>
+                                                @if (!$sudahTampilNominal && $row['aktif'] && $row['donatur'] > 0)
+                                                    {{ number_format($row['donatur'], 0, ',', '.') }}
+                                                @endif
+                                            </td>
+                                            <td>
+                                                @if ($row['aktif'])
+                                                    {{ number_format($row['uang_sekolah'] - $row['donatur'] + $row['mamin'], 0, ',', '.') }}
+                                                    @php $sudahTampilNominal = true; @endphp
+                                                @endif
+                                            </td>
+                                            <td>
+                                                @if ($row['tanggal_bayar'])
+                                                    {{ $row['tanggal_bayar'] }}
+                                                @endif
+                                            </td>
+                                            <td></td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
 
-            @php $count = $chunk->count(); @endphp
-            @for ($i = $count; $i < 4; $i++)
-                <div class="kartu placeholder-kartu"></div>
-                @if(($i + 1) % 2 == 0)
-                    <div class="clear-fix"></div>
-                @endif
-            @endfor
+                        {{-- FOOTER: QR kiri + TTD kanan --}}
+                        <div class="footer-container">
 
-        </div>
-    </div>{{-- .page-wrapper --}}
-@endforeach
+                            <div class="qr-cell">
+                                <img src="{{ $qrSrc }}" class="qr-img" alt="QR">
+                            </div>
+
+                            <div class="ttd-cell">
+                                <div>{{ $kotaKartu }}, {{ \Carbon\Carbon::now()->translatedFormat('F Y') }}</div>
+                                <div>Kepala Sekolah,</div>
+                                <div class="ttd-wrapper">
+                                    @if ($ttdData)
+                                        <img src="{{ $ttdData }}" class="ttd-scan" alt="ttd">
+                                    @endif
+                                    <div class="nama-kepsek">{{ $kepsek }}</div>
+                                </div>
+                            </div>
+
+                        </div>
+
+                    </div>{{-- .kartu --}}
+
+                    @if (($index + 1) % 2 == 0)
+                        <div class="clear-fix"></div>
+                    @endif
+                @endforeach
+
+                @php $count = $chunk->count(); @endphp
+                @for ($i = $count; $i < 4; $i++)
+                    <div class="kartu placeholder-kartu"></div>
+                    @if (($i + 1) % 2 == 0)
+                        <div class="clear-fix"></div>
+                    @endif
+                @endfor
+
+            </div>
+        </div>{{-- .page-wrapper --}}
+    @endforeach
 
 </body>
+
 </html>

@@ -13,6 +13,7 @@ use App\Http\Controllers\KreditController;
 use App\Http\Controllers\TahunAjaranController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RiwayatPublikController;
+use App\Http\Controllers\BuktiBayarController;
 
 use Illuminate\Support\Facades\Route;
 
@@ -62,6 +63,8 @@ Route::middleware(['auth'])->group(function () {
     // === PEMBAYARAN ===
     Route::get('/siswa/{siswa}/data', [PembayaranController::class, 'getSiswaData'])->name('siswa.data');
     Route::get('/pembayaran/preview', [PembayaranController::class, 'preview'])->name('pembayaran.preview');
+    Route::get('pembayaran/{pembayaran}/bukti', [BuktibayarController::class, 'cetak'])
+     ->name('pembayaran.bukti');
     Route::resource('pembayaran', PembayaranController::class);
 
     // === SETORAN ===

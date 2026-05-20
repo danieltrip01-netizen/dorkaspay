@@ -44,7 +44,7 @@
                         </h6>
                         <div class="d-flex gap-2 align-items-center">
                             <input type="text" id="searchFilter" class="form-control form-control-sm"
-                                placeholder="Cari nama..." style="width:160px">
+                                placeholder="Cari nama..." style="width:160px" autocomplete="off">
                             <button type="button" class="btn btn-sm btn-outline-primary" id="btnCeklisSemua">
                                 <i class="bi bi-check-all me-1"></i>Pilih Semua
                             </button>

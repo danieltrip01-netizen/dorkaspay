@@ -29,6 +29,12 @@
             <i class="bi bi-pencil me-1"></i>Edit
         </a>
         @endif
+        <a href="{{ route('pembayaran.bukti', $pembayaran) }}"
+           target="_blank"
+           class="btn btn-sm"
+           style="background:var(--navy);color:#fff;border-color:var(--navy);">
+            <i class="bi bi-file-earmark-pdf me-1"></i>Bukti Bayar
+        </a>
         <a href="{{ route('pembayaran.index') }}" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-arrow-left me-1"></i>Kembali
         </a>

@@ -78,6 +78,8 @@
         cursor: not-allowed !important;
         pointer-events: none;
     }
+
+
 </style>
 @endpush
 
@@ -188,7 +190,10 @@
                                     background:#fff;border:1px solid var(--border);
                                     border-radius:var(--r-md,.6rem);
                                     box-shadow:0 8px 24px rgba(0,0,0,.12);
-                                    max-height:240px;overflow-y:auto;">
+                                    display:flex;flex-direction:column;overflow:hidden;
+                                    max-height:320px;">
+                            <div id="siswaDropdownList" style="overflow-y:auto;flex:1;min-height:0;"></div>
+                            <div id="siswaDropdownPager" style="flex-shrink:0;"></div>
                         </div>
                     </div>
                     {{-- Chip nama siswa terpilih --}}
@@ -432,6 +437,7 @@
 
 </div>
 </form>
+
 </div>
 </div>
 @endsection
@@ -452,7 +458,9 @@ const DAFTAR_SISWA = @json($daftarSiswaJs);
 (function () {
     const searchInput = document.getElementById('siswaSearchInput');
     const hiddenInput = document.getElementById('siswaSelect');
-    const dropdown    = document.getElementById('siswaDropdown');
+    const dropdown     = document.getElementById('siswaDropdown');
+    const dropdownList = document.getElementById('siswaDropdownList');
+    const dropdownPager= document.getElementById('siswaDropdownPager');
     const chip        = document.getElementById('selectedSiswaChip');
     const chipName    = document.getElementById('selectedSiswaName');
     const btnClear    = document.getElementById('btnClearSiswa');
@@ -479,8 +487,12 @@ const DAFTAR_SISWA = @json($daftarSiswaJs);
         if (e.key === 'Escape') closeDropdown();
     });
 
+    const PAGE_SIZE = 10;
+    let currentPage = 0; // halaman aktif (0-based)
+    let currentQ    = '';
+
     searchInput.addEventListener('keydown', function (e) {
-        const items = dropdown.querySelectorAll('.ac-item');
+        const items = dropdownList.querySelectorAll('.ac-item');
         if (e.key === 'ArrowDown') {
             e.preventDefault();
             activeIdx = Math.min(activeIdx + 1, items.length - 1);
@@ -498,17 +510,23 @@ const DAFTAR_SISWA = @json($daftarSiswaJs);
     });
 
     searchInput.addEventListener('input', function () {
-        const q = this.value.trim().toLowerCase();
-        activeIdx = -1;
-
-        if (!q) { closeDropdown(); return; }
-
-        filteredList = DAFTAR_SISWA.filter(s => s.nama.toLowerCase().includes(q)).slice(0, 12);
-        renderDropdown(q);
+        currentQ    = this.value.trim().toLowerCase();
+        currentPage = 0;
+        activeIdx   = -1;
+        filteredList = currentQ
+            ? DAFTAR_SISWA.filter(s => s.nama.toLowerCase().includes(currentQ))
+            : DAFTAR_SISWA.slice();
+        renderDropdown();
     });
 
     searchInput.addEventListener('focus', function () {
-        if (this.value.trim()) renderDropdown(this.value.trim().toLowerCase());
+        currentQ    = this.value.trim().toLowerCase();
+        currentPage = 0;
+        activeIdx   = -1;
+        filteredList = currentQ
+            ? DAFTAR_SISWA.filter(s => s.nama.toLowerCase().includes(currentQ))
+            : DAFTAR_SISWA.slice();
+        renderDropdown();
     });
 
     btnClear.addEventListener('click', function () {
@@ -520,33 +538,94 @@ const DAFTAR_SISWA = @json($daftarSiswaJs);
         if (!document.getElementById('siswaSearchWrapper').contains(e.target)) closeDropdown();
     });
 
-    function renderDropdown(q) {
-        if (!filteredList.length) {
-            dropdown.innerHTML = `<div class="px-3 py-2" style="font-size:.85rem;color:var(--ink-muted);">
-                                    <i class="bi bi-inbox me-1"></i>Tidak ditemukan</div>`;
-        } else {
-            dropdown.innerHTML = filteredList.map((s, i) => {
-                const highlight = s.nama.replace(
-                    new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`, 'gi'),
-                    '<mark style="background:#fde68a;padding:0;border-radius:2px;">$1</mark>'
-                );
-                return `<div class="ac-item px-3 py-2 d-flex align-items-center gap-2"
-                             data-id="${s.id}" data-nama="${s.nama}"
-                             style="cursor:pointer;font-size:.875rem;transition:background .1s;"
-                             onmouseenter="this.style.background='var(--blue-pale)'"
-                             onmouseleave="this.style.background=''">
-                            <span>${highlight}</span>
-                         </div>`;
-            }).join('');
+    function renderDropdown() {
+        const total      = filteredList.length;
+        const totalPages = Math.ceil(total / PAGE_SIZE) || 1;
+        currentPage      = Math.min(currentPage, totalPages - 1);
+
+        const start    = currentPage * PAGE_SIZE;
+        const end      = Math.min(start + PAGE_SIZE, total);
+        const pageData = filteredList.slice(start, end);
+
+        if (!total) {
+            dropdownList.innerHTML = `<div class="px-3 py-2" style="font-size:.85rem;color:var(--ink-muted);">
+                                        <i class="bi bi-inbox me-1"></i>Tidak ditemukan</div>`;
+            dropdownPager.innerHTML = '';
+            dropdown.classList.remove('d-none');
+            return;
         }
+
+        const escapedQ = currentQ ? currentQ.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') : '';
+
+        dropdownList.innerHTML = pageData.map(s => {
+            const highlight = currentQ
+                ? s.nama.replace(new RegExp(`(${escapedQ})`, 'gi'),
+                    '<mark style="background:#fde68a;padding:0;border-radius:2px;">$1</mark>')
+                : s.nama;
+            return `<div class="ac-item px-3 py-2 d-flex align-items-center gap-2"
+                         data-id="${s.id}" data-nama="${s.nama}"
+                         style="cursor:pointer;font-size:.875rem;transition:background .1s;"
+                         onmouseenter="this.style.background='var(--blue-pale)'"
+                         onmouseleave="this.style.background=''">
+                        <span>${highlight}</span>
+                     </div>`;
+        }).join('');
+
+        // Footer pagination — selalu tampil
+        const prevDisabled = currentPage === 0;
+        const nextDisabled = currentPage >= totalPages - 1;
+        dropdownPager.innerHTML = `
+            <div class="d-flex align-items-center justify-content-between px-3 py-1"
+                 style="border-top:1px solid var(--border);font-size:.78rem;color:var(--ink-muted);">
+                <span>${start + 1}–${end} dari ${total}</span>
+                <div class="d-flex gap-1">
+                    <button type="button" id="acPrev"
+                            style="background:none;border:1px solid var(--border);
+                                   border-radius:var(--r-sm,.4rem);padding:.15rem .5rem;
+                                   cursor:${prevDisabled ? 'default' : 'pointer'};
+                                   color:var(--ink-soft);line-height:1;
+                                   opacity:${prevDisabled ? '.35' : '1'};
+                                   transition:background .1s;"
+                            ${prevDisabled ? 'disabled' : ''}
+                            onmouseenter="if(!this.disabled)this.style.background='var(--blue-pale)'"
+                            onmouseleave="this.style.background=''">&#8249;</button>
+                    <button type="button" id="acNext"
+                            style="background:none;border:1px solid var(--border);
+                                   border-radius:var(--r-sm,.4rem);padding:.15rem .5rem;
+                                   cursor:${nextDisabled ? 'default' : 'pointer'};
+                                   color:var(--ink-soft);line-height:1;
+                                   opacity:${nextDisabled ? '.35' : '1'};
+                                   transition:background .1s;"
+                            ${nextDisabled ? 'disabled' : ''}
+                            onmouseenter="if(!this.disabled)this.style.background='var(--blue-pale)'"
+                            onmouseleave="this.style.background=''">&#8250;</button>
+                </div>
+            </div>`;
+
         dropdown.classList.remove('d-none');
 
-        // Pasang click handler pada setiap item
-        dropdown.querySelectorAll('.ac-item').forEach(el => {
+        // Click handler item
+        dropdownList.querySelectorAll('.ac-item').forEach(el => {
             el.addEventListener('click', function () {
                 applySelection({ id: this.dataset.id, nama: this.dataset.nama });
             });
         });
+
+        // Pagination buttons — mousedown agar tidak blur input
+        const btnPrev = document.getElementById('acPrev');
+        const btnNext = document.getElementById('acNext');
+        if (btnPrev) {
+            btnPrev.addEventListener('mousedown', function (e) {
+                e.preventDefault();
+                if (currentPage > 0) { currentPage--; activeIdx = -1; renderDropdown(); }
+            });
+        }
+        if (btnNext) {
+            btnNext.addEventListener('mousedown', function (e) {
+                e.preventDefault();
+                if (currentPage < totalPages - 1) { currentPage++; activeIdx = -1; renderDropdown(); }
+            });
+        }
     }
 
     function highlightItem(items) {
@@ -702,10 +781,42 @@ document.getElementById('gridBulan').addEventListener('click', function (e) {
     if (!periode) return;
 
     if (btn.classList.contains('selected')) {
-        btn.classList.remove('selected');
-        btn.classList.add('belum');
-        bulanTerpilih = bulanTerpilih.filter(b => b !== periode);
+        // ── Deselect: hapus bulan ini DAN semua bulan setelahnya ───────────
+        const allActiveBtns = Array.from(
+            document.querySelectorAll('.bulan-btn:not(.dibayar):not(.tidak-aktif)')
+        ).filter(b => b.dataset.periode);
+        allActiveBtns.sort((a, b) => a.dataset.periode.localeCompare(b.dataset.periode));
+
+        const clickedIdx = allActiveBtns.findIndex(b => b.dataset.periode === periode);
+
+        // Batalkan pilihan dari bulan ini hingga terakhir
+        for (let i = clickedIdx; i < allActiveBtns.length; i++) {
+            const b = allActiveBtns[i];
+            if (b.classList.contains('selected')) {
+                b.classList.remove('selected');
+                b.classList.add('belum');
+                bulanTerpilih = bulanTerpilih.filter(p => p !== b.dataset.periode);
+            }
+        }
     } else {
+        // ── Select: otomatis pilih bulan sebelumnya yang belum dipilih ─────
+        const allActiveBtns = Array.from(
+            document.querySelectorAll('.bulan-btn:not(.dibayar):not(.tidak-aktif)')
+        ).filter(b => b.dataset.periode);
+        allActiveBtns.sort((a, b) => a.dataset.periode.localeCompare(b.dataset.periode));
+
+        const clickedIdx = allActiveBtns.findIndex(b => b.dataset.periode === periode);
+
+        // Pilih semua bulan sebelumnya yang masih 'belum'
+        for (let i = 0; i < clickedIdx; i++) {
+            const b = allActiveBtns[i];
+            if (b.classList.contains('belum')) {
+                b.classList.remove('belum');
+                b.classList.add('selected');
+                bulanTerpilih.push(b.dataset.periode);
+            }
+        }
+
         btn.classList.remove('belum');
         btn.classList.add('selected');
         bulanTerpilih.push(periode);

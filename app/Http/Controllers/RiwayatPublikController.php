@@ -46,6 +46,12 @@ class RiwayatPublikController extends Controller
         $nominalDonatur = (float) ($kelasAktif?->nominal_donator ?? 0);
         $nominalMamin   = (float) ($kelasAktif?->nominal_mamin   ?? 0);
 
+        // ── Sisa kredit aktif siswa ────────────────────────────────
+        $sisaKredit = (float) KreditLog::where('siswa_id', $siswa->id)
+            ->selectRaw("SUM(CASE WHEN tipe = 'tambah' THEN jumlah ELSE -jumlah END) as saldo")
+            ->value('saldo') ?? 0;
+        $sisaKredit = max(0, $sisaKredit);
+
         // ── Kredit per pembayaran dari kredit_log ──────────────────
         // kredit_log.tipe = 'pakai', di-index oleh pembayaran_id
         $kreditPerPembayaran = KreditLog::where('siswa_id', $siswa->id)
@@ -61,7 +67,12 @@ class RiwayatPublikController extends Controller
         // (pembayaran_id, siswa_id, bulan) — kolom nominal TIDAK diisi.
         // Oleh karena itu kita harus membaca dari parent Pembayaran dan membagi
         // rata per bulan, bukan dari pembayaran_bulan yang selalu null.
-        $periodeMap = [];
+        //
+        // Alokasi kredit: BUKAN dibagi rata, melainkan melunasi bulan pertama
+        // dulu. Jika kredit melebihi tagihan bulan pertama, sisa dialokasikan
+        // ke bulan berikutnya, dan seterusnya.
+        $periodeMap   = [];
+        $isTKSiswa    = strtoupper($siswa->jenjang) === 'TK';
 
         foreach ($siswa->pembayaran()->with('pembayaranBulan')->get() as $p) {
             $jumlahBulan = $p->pembayaranBulan->count() ?: 1;
@@ -71,14 +82,23 @@ class RiwayatPublikController extends Controller
             $donaturPerBulan = (float) $p->nominal_donator / $jumlahBulan; // total ÷ bulan
             $maminPerBulan   = (float) $p->nominal_mamin   / $jumlahBulan; // total ÷ bulan
 
-            // Kredit yang dipakai untuk transaksi ini (dibagi rata per bulan)
-            $kreditTransaksi = (float) ($kreditPerPembayaran[$p->id] ?? 0);
-            $kreditPerBulan  = $kreditTransaksi / $jumlahBulan;
+            // Tagihan bersih per bulan (sebelum kredit)
+            $tagihanPerBulan = max(0,
+                $sppPerBulan - $donaturPerBulan + ($isTKSiswa ? $maminPerBulan : 0)
+            );
 
-            // yang_dibayar per bulan = total_bayar ÷ jumlah_bulan
-            $yangDibayarPerBulan = (float) $p->total_bayar / $jumlahBulan;
+            // Sisa kredit dari transaksi ini — dialokasikan secara waterfall
+            // (bulan pertama dilunasi lebih dulu, sisa baru ke bulan berikutnya)
+            $kreditSisa = (float) ($kreditPerPembayaran[$p->id] ?? 0);
 
             foreach ($p->pembayaranBulan as $pb) {
+                // Ambil kredit sebanyak yang dibutuhkan bulan ini (tidak melebihi tagihan)
+                $kreditBulanIni = min($kreditSisa, $tagihanPerBulan);
+                $kreditSisa     = max(0, $kreditSisa - $kreditBulanIni);
+
+                // yang_dibayar bulan ini = tagihan bersih − kredit yang dipakai
+                $yangDibayarBulan = max(0, $tagihanPerBulan - $kreditBulanIni);
+
                 $periodeMap[$pb->bulan] = [
                     'periode'      => $pb->bulan,
                     'sudah_bayar'  => true,
@@ -87,8 +107,8 @@ class RiwayatPublikController extends Controller
                     'spp'          => round($sppPerBulan, 2),
                     'donatur'      => round($donaturPerBulan, 2),
                     'mamin'        => round($maminPerBulan, 2),
-                    'kredit'       => round($kreditPerBulan, 2),
-                    'yang_dibayar' => round($yangDibayarPerBulan, 2),
+                    'kredit'       => round($kreditBulanIni, 2),
+                    'yang_dibayar' => round($yangDibayarBulan, 2),
                 ];
             }
         }
@@ -127,10 +147,29 @@ class RiwayatPublikController extends Controller
         $totalLunas   = collect($riwayat)->where('sudah_bayar', true)->count();
         $totalTagihan = 12;
 
+        // ── Agregat nominal untuk stats card ──────────────────────
+        $isTKCalc = strtoupper($siswa->jenjang) === 'TK';
+
+        $totalNominalLunas = collect($riwayat)
+            ->where('sudah_bayar', true)
+            ->sum('yang_dibayar');
+
+        $totalTagihanTersisa = collect($riwayat)
+            ->where('sudah_bayar', false)
+            ->sum(function ($b) use ($isTKCalc) {
+                $tagihan = max(0, $b['spp'] - $b['donatur'] + ($isTKCalc ? $b['mamin'] : 0));
+                return max(0, $tagihan - $b['kredit']);
+            });
+
+        // ── Periode saat ini (untuk badge "Bln Ini") ──────────────
+        $periodeSekarang = now()->format('Y-m');
+
         return view('siswa.riwayat-publik', compact(
             'siswa', 'kelasNama', 'tahunNama',
             'namaSekolah', 'namaYayasan', 'logoUrl',
             'riwayat', 'totalLunas', 'totalTagihan',
+            'totalNominalLunas', 'totalTagihanTersisa',
+            'sisaKredit', 'periodeSekarang',
         ));
     }
 }

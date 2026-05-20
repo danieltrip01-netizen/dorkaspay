@@ -222,7 +222,7 @@
             {{-- List: Lunas Semester --}}
             <div id="listLunas" class="semester-list">
                 @forelse($siswaLunasSemester as $s)
-                    <x-dashboard.feed-siswa-item :siswa="$s" />
+                    <x-dashboard.feed-siswa-item :siswa="$s" :hideButton="true" />
                 @empty
                     <x-dashboard.empty-state
                         icon="hourglass-split"

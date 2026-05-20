@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Exports\LaporanExport;
 use Maatwebsite\Excel\Facades\Excel;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -40,7 +41,8 @@ class LaporanController extends Controller
         // ── perKelas ──────────────────────────────────────────────────────────
         $tahunId  = $filter['tahun_pelajaran_id'];
         $perKelas = $pembayaran
-            ->groupBy(fn($p) =>
+            ->groupBy(
+                fn($p) =>
                 $p->siswa
                     ?->siswaKelas
                     ->firstWhere('tahun_pelajaran_id', $tahunId)
@@ -55,11 +57,11 @@ class LaporanController extends Controller
 
         // ── filterAktif ───────────────────────────────────────────────────────
         $filterAktif = [];
-        if (!empty($filter['jenjang']))        $filterAktif[] = 'Jenjang: '        . $filter['jenjang'];
-        if (!empty($filter['kelas']))          $filterAktif[] = 'Kelas: '          . $filter['kelas'];
-        if (!empty($filter['bulan']))          $filterAktif[] = 'Tgl Transaksi: '  . \Carbon\Carbon::createFromFormat('Y-m', $filter['bulan'])->isoFormat('MMMM Y');
-        if (!empty($filter['tanggal_dari']))   $filterAktif[] = 'Dari: '           . $filter['tanggal_dari'];
-        if (!empty($filter['tanggal_sampai'])) $filterAktif[] = 'Sampai: '         . $filter['tanggal_sampai'];
+        if (!empty($filter['jenjang']))        $filterAktif[] = 'Jenjang: '       . $filter['jenjang'];
+        if (!empty($filter['kelas']))          $filterAktif[] = 'Kelas: '         . $filter['kelas'];
+        if (!empty($filter['bulan']))          $filterAktif[] = 'Tgl Transaksi: ' . Carbon::createFromFormat('Y-m', $filter['bulan'])->isoFormat('MMMM Y');
+        if (!empty($filter['tanggal_dari']))   $filterAktif[] = 'Dari: '          . $filter['tanggal_dari'];
+        if (!empty($filter['tanggal_sampai'])) $filterAktif[] = 'Sampai: '        . $filter['tanggal_sampai'];
 
         $jenjangOptions = $userJenjang ? [$userJenjang] : ['TK', 'SD', 'SMP'];
 
@@ -75,8 +77,15 @@ class LaporanController extends Controller
             : array_merge(...array_values($kelasByJenjang));
 
         return view('laporan.index', compact(
-            'pembayaran', 'rekap', 'perKelas', 'filter', 'filterAktif',
-            'jenjangOptions', 'kelasOptions', 'tahunPelajaranList', 'tahunAktif'
+            'pembayaran',
+            'rekap',
+            'perKelas',
+            'filter',
+            'filterAktif',
+            'jenjangOptions',
+            'kelasOptions',
+            'tahunPelajaranList',
+            'tahunAktif'
         ));
     }
 
@@ -92,7 +101,8 @@ class LaporanController extends Controller
         // ── perKelas ──────────────────────────────────────────────────────────
         $tahunId  = $filter['tahun_pelajaran_id'];
         $perKelas = $pembayaran
-            ->groupBy(fn($p) =>
+            ->groupBy(
+                fn($p) =>
                 $p->siswa
                     ?->siswaKelas
                     ->firstWhere('tahun_pelajaran_id', $tahunId)
@@ -108,13 +118,15 @@ class LaporanController extends Controller
         // ── Setting: data instansi dari DB ────────────────────────────────────
         $settingData = $this->buildSettingData($filter['jenjang']);
 
+        $namaFile = $this->buildNamaFile('laporan', $filter);
+
         $pdf = Pdf::loadView(
-                'laporan.cetak',
-                compact('pembayaran', 'rekap', 'filter', 'tahunLabel', 'perKelas', 'settingData')
-            )
+            'laporan.cetak',
+            compact('pembayaran', 'rekap', 'filter', 'tahunLabel', 'perKelas', 'settingData')
+        )
             ->setPaper([0, 0, 609.45, 935.43], 'portrait'); // F4 = 215mm × 330mm
 
-        return $pdf->download('laporan-' . date('Y-m-d') . '.pdf');
+        return $pdf->download($namaFile . '.pdf');
     }
 
     public function exportExcel(Request $request)
@@ -122,9 +134,11 @@ class LaporanController extends Controller
         $user   = auth()->user();
         $filter = $this->sanitizeFilter($request->all(), $user->jenjang);
 
+        $namaFile = $this->buildNamaFile('laporan', $filter);
+
         return Excel::download(
             new LaporanExport($filter),
-            'laporan-' . date('Y-m-d') . '.xlsx'
+            $namaFile . '.xlsx'
         );
     }
 
@@ -149,45 +163,65 @@ class LaporanController extends Controller
         $tahunId = $filter['tahun_pelajaran_id'];
 
         $query = Pembayaran::with([
-                'user',
-                'pembayaranBulan',
-                'siswa' => fn($q) => $q->with([
-                    'siswaKelas' => fn($sq) => $sq
-                        ->with('kelas')
-                        ->when($tahunId, fn($sq2) =>
-                            $sq2->where('tahun_pelajaran_id', $tahunId)
-                        ),
-                ]),
-            ])
-            ->when(!empty($tahunId), fn($q) =>
+            'user',
+            'pembayaranBulan',
+            'siswa' => fn($q) => $q->with([
+                'siswaKelas' => fn($sq) => $sq
+                    ->with('kelas')
+                    ->when(
+                        $tahunId,
+                        fn($sq2) =>
+                        $sq2->where('tahun_pelajaran_id', $tahunId)
+                    ),
+            ]),
+        ])
+            ->when(
+                !empty($tahunId),
+                fn($q) =>
                 $q->where('tahun_pelajaran_id', $tahunId)
             )
-            ->when(!empty($filter['jenjang']), fn($q) =>
-                $q->whereHas('siswa', fn($sq) =>
+            ->when(
+                !empty($filter['jenjang']),
+                fn($q) =>
+                $q->whereHas(
+                    'siswa',
+                    fn($sq) =>
                     $sq->where('jenjang', $filter['jenjang'])
                 )
             )
-            ->when(!empty($filter['kelas']), fn($q) =>
-                $q->whereHas('siswa.siswaKelas', fn($sq) =>
-                    $sq->whereHas('kelas', fn($kq) =>
+            ->when(
+                !empty($filter['kelas']),
+                fn($q) =>
+                $q->whereHas(
+                    'siswa.siswaKelas',
+                    fn($sq) =>
+                    $sq->whereHas(
+                        'kelas',
+                        fn($kq) =>
                         $kq->where('nama', $filter['kelas'])
                     )
-                    ->when(!empty($tahunId), fn($sq2) =>
-                        $sq2->where('tahun_pelajaran_id', $tahunId)
-                    )
+                        ->when(
+                            !empty($tahunId),
+                            fn($sq2) =>
+                            $sq2->where('tahun_pelajaran_id', $tahunId)
+                        )
                 )
             )
-            ->when(!empty($filter['tanggal_dari']), fn($q) =>
+            ->when(
+                !empty($filter['tanggal_dari']),
+                fn($q) =>
                 $q->where('tanggal_bayar', '>=', $filter['tanggal_dari'])
             )
-            ->when(!empty($filter['tanggal_sampai']), fn($q) =>
+            ->when(
+                !empty($filter['tanggal_sampai']),
+                fn($q) =>
                 $q->where('tanggal_bayar', '<=', $filter['tanggal_sampai'])
             );
 
         if (!empty($filter['bulan']) && empty($filter['tanggal_dari']) && empty($filter['tanggal_sampai'])) {
             [$tahunBulan, $blnBulan] = explode('-', $filter['bulan']);
             $query->whereYear('tanggal_bayar', $tahunBulan)
-                  ->whereMonth('tanggal_bayar', $blnBulan);
+                ->whereMonth('tanggal_bayar', $blnBulan);
         }
 
         return $query->orderBy('tanggal_bayar');
@@ -209,6 +243,51 @@ class LaporanController extends Controller
         if (empty($tahunPelajaranId)) return 'Semua Tahun';
         $tahun = TahunPelajaran::find($tahunPelajaranId);
         return $tahun ? $tahun->nama : 'Semua Tahun';
+    }
+
+    /**
+     * Buat nama file download berdasarkan periode filter yang aktif.
+     *
+     * Prioritas periode:
+     *   1. bulan          → laporan_sd_april-2025
+     *   2. tanggal_dari / tanggal_sampai → laporan_sd_2025-04-01_sd_2025-04-30
+     *   3. Fallback ke tahun pelajaran   → laporan_sd_2024-2025
+     *
+     * Jenjang & kelas juga disertakan bila ada.
+     */
+    private function buildNamaFile(string $prefix, array $filter): string
+    {
+        Carbon::setLocale('id');
+
+        $parts = [$prefix];
+
+        // Jenjang
+        if (!empty($filter['jenjang'])) {
+            $parts[] = strtolower($filter['jenjang']);
+        }
+
+        // Kelas
+        if (!empty($filter['kelas'])) {
+            $parts[] = 'kelas-' . strtolower($filter['kelas']);
+        }
+
+        // Periode
+        if (!empty($filter['bulan'])) {
+            // "2025-04" → "april-2025"
+            $parts[] = Carbon::createFromFormat('Y-m', $filter['bulan'])
+                ->isoFormat('MMMM-YYYY');
+        } elseif (!empty($filter['tanggal_dari']) || !empty($filter['tanggal_sampai'])) {
+            if (!empty($filter['tanggal_dari']))   $parts[] = $filter['tanggal_dari'];
+            if (!empty($filter['tanggal_sampai'])) $parts[] = 'sd_' . $filter['tanggal_sampai'];
+        } else {
+            // Fallback: gunakan label tahun pelajaran, ganti "/" dengan "-"
+            $parts[] = str_replace('/', '-', $this->getTahunLabel($filter['tahun_pelajaran_id']));
+        }
+
+        // Gabungkan dengan underscore, buang karakter tidak aman untuk nama file
+        $name = implode('_', $parts);
+
+        return preg_replace('/[^\w\-]/', '_', $name);
     }
 
     /**
@@ -245,20 +324,20 @@ class LaporanController extends Controller
             $kota        = $ref?->kota    ?: 'Lasem';
 
             return [
-                'mode'             => 'yayasan',
-                'nama_instansi'    => $namaYayasan,
-                'nama_yayasan'     => $namaYayasan,
-                'alamat'           => $alamat,
-                'telepon'          => $telepon,
-                'kota'             => $kota,
-                'logo_b64'         => null, // logo per-sekolah, tidak ada logo yayasan
-                'ttd_kiri_jabatan' => 'Ketua Yayasan',
-                'ttd_kiri_nama'    => '',
-                'ttd_kiri_nip'     => '',
-                'ttd_kiri_b64'     => null,
-                'ttd_kanan_jabatan'=> 'Bendahara',
-                'ttd_kanan_nama'   => '',
-                'ttd_kanan_b64'    => null,
+                'mode'              => 'yayasan',
+                'nama_instansi'     => $namaYayasan,
+                'nama_yayasan'      => $namaYayasan,
+                'alamat'            => $alamat,
+                'telepon'           => $telepon,
+                'kota'              => $kota,
+                'logo_b64'          => null, // logo per-sekolah, tidak ada logo yayasan
+                'ttd_kiri_jabatan'  => 'Ketua Yayasan',
+                'ttd_kiri_nama'     => '',
+                'ttd_kiri_nip'      => '',
+                'ttd_kiri_b64'      => null,
+                'ttd_kanan_jabatan' => 'Bendahara',
+                'ttd_kanan_nama'    => '',
+                'ttd_kanan_b64'     => null,
             ];
         }
 
@@ -272,21 +351,21 @@ class LaporanController extends Controller
         $kota        = $s->kota    ?: 'Lasem';
 
         return [
-            'mode'             => 'jenjang',
-            'nama_instansi'    => $namaSekolah,
-            'nama_yayasan'     => $namaYayasan,
-            'sub_instansi'     => 'Di bawah naungan ' . $namaYayasan,
-            'alamat'           => $alamat,
-            'telepon'          => $telepon,
-            'kota'             => $kota,
-            'logo_b64'         => $toBase64($s->logo),
-            'ttd_kiri_jabatan' => 'Kepala Sekolah',
-            'ttd_kiri_nama'    => $s->nama_kepala_sekolah ?: '',
-            'ttd_kiri_nip'     => $s->nip_kepala_sekolah  ?: '',
-            'ttd_kiri_b64'     => $toBase64($s->tanda_tangan),
-            'ttd_kanan_jabatan'=> 'Tata Usaha',
-            'ttd_kanan_nama'   => $s->nama_admin ?: '',
-            'ttd_kanan_b64'    => null,
+            'mode'              => 'jenjang',
+            'nama_instansi'     => $namaSekolah,
+            'nama_yayasan'      => $namaYayasan,
+            'sub_instansi'      => 'Di bawah naungan ' . $namaYayasan,
+            'alamat'            => $alamat,
+            'telepon'           => $telepon,
+            'kota'              => $kota,
+            'logo_b64'          => $toBase64($s->logo),
+            'ttd_kiri_jabatan'  => 'Kepala Sekolah',
+            'ttd_kiri_nama'     => $s->nama_kepala_sekolah ?: '',
+            'ttd_kiri_nip'      => $s->nip_kepala_sekolah  ?: '',
+            'ttd_kiri_b64'      => $toBase64($s->tanda_tangan),
+            'ttd_kanan_jabatan' => 'Tata Usaha',
+            'ttd_kanan_nama'    => $s->nama_admin ?: '',
+            'ttd_kanan_b64'     => null,
         ];
     }
 }
