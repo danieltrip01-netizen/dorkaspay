@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Pembayaran;
+use App\Models\Setoran;
+use App\Models\Siswa;
+use App\Models\SiswaKelas;
 use App\Models\TahunPelajaran;
 use App\Models\Setting;
 use App\Exports\LaporanExport;
@@ -40,20 +43,7 @@ class LaporanController extends Controller
 
         // ── perKelas ──────────────────────────────────────────────────────────
         $tahunId  = $filter['tahun_pelajaran_id'];
-        $perKelas = $pembayaran
-            ->groupBy(
-                fn($p) =>
-                $p->siswa
-                    ?->siswaKelas
-                    ->firstWhere('tahun_pelajaran_id', $tahunId)
-                    ?->kelas
-                    ?->nama ?? '-'
-            )
-            ->map(fn($group) => [
-                'jumlah_siswa' => $group->pluck('siswa_id')->unique()->count(),
-                'total'        => $group->sum('total_bayar'),
-            ])
-            ->sortKeys();
+        $perKelas = $this->groupPembayaranPerKelas($pembayaran);
 
         // ── filterAktif ───────────────────────────────────────────────────────
         $filterAktif = [];
@@ -66,7 +56,7 @@ class LaporanController extends Controller
         $jenjangOptions = $userJenjang ? [$userJenjang] : ['TK', 'SD', 'SMP'];
 
         $kelasByJenjang = [
-            'TK'  => ['A', 'B'],
+            'TK'  => ['KB', 'OA', 'OB'],
             'SD'  => ['I', 'II', 'III', 'IV', 'V', 'VI'],
             'SMP' => ['VII', 'VIII', 'IX'],
         ];
@@ -75,6 +65,9 @@ class LaporanController extends Controller
         $kelasOptions  = $activeJenjang
             ? ($kelasByJenjang[$activeJenjang] ?? [])
             : array_merge(...array_values($kelasByJenjang));
+
+        // ── DATA HALAMAN 2: Ringkasan & Target ────────────────────────────────
+        $ringkasan = $this->buildRingkasan($filter, $tahunId);
 
         return view('laporan.index', compact(
             'pembayaran',
@@ -85,7 +78,8 @@ class LaporanController extends Controller
             'jenjangOptions',
             'kelasOptions',
             'tahunPelajaranList',
-            'tahunAktif'
+            'tahunAktif',
+            'ringkasan',
         ));
     }
 
@@ -94,26 +88,13 @@ class LaporanController extends Controller
         $user   = auth()->user();
         $filter = $this->sanitizeFilter($request->all(), $user->jenjang);
 
-        $pembayaran = $this->buildQuery($filter)->get();
+        $pembayaran = $this->buildQuery($filter, withExtra: true)->get();
         $rekap      = $this->hitungRekap($pembayaran);
         $tahunLabel = $this->getTahunLabel($filter['tahun_pelajaran_id']);
 
         // ── perKelas ──────────────────────────────────────────────────────────
         $tahunId  = $filter['tahun_pelajaran_id'];
-        $perKelas = $pembayaran
-            ->groupBy(
-                fn($p) =>
-                $p->siswa
-                    ?->siswaKelas
-                    ->firstWhere('tahun_pelajaran_id', $tahunId)
-                    ?->kelas
-                    ?->nama ?? '-'
-            )
-            ->map(fn($group) => [
-                'jumlah_siswa' => $group->pluck('siswa_id')->unique()->count(),
-                'total'        => $group->sum('total_bayar'),
-            ])
-            ->sortKeys();
+        $perKelas = $this->groupPembayaranPerKelas($pembayaran);
 
         // ── Setting: data instansi dari DB ────────────────────────────────────
         $settingData = $this->buildSettingData($filter['jenjang']);
@@ -144,6 +125,29 @@ class LaporanController extends Controller
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
+    /**
+     * Kelompokkan koleksi pembayaran per nama kelas dan hitung jumlah siswa unik + total nominal.
+     * Mengandalkan relasi siswa.siswaKelas yang sudah di-eager-load & dibatasi ke tahun_pelajaran_id aktif,
+     * sehingga ->first() cukup (tanpa firstWhere) dan tidak memicu query tambahan.
+     */
+    private function groupPembayaranPerKelas($pembayaran)
+    {
+        return $pembayaran
+            ->groupBy(
+                fn($p) =>
+                $p->siswa
+                    ?->siswaKelas
+                    ->first()
+                    ?->kelas
+                    ?->nama ?? '-'
+            )
+            ->map(fn($group) => [
+                'jumlah_siswa' => $group->pluck('siswa_id')->unique()->count(),
+                'total'        => $group->sum('total_bayar'),
+            ])
+            ->sortKeys();
+    }
+
     private function sanitizeFilter(array $raw, ?string $userJenjang): array
     {
         $defaultTahunId = TahunPelajaran::aktif()?->id ?? '';
@@ -158,13 +162,18 @@ class LaporanController extends Controller
         ];
     }
 
-    private function buildQuery(array $filter)
+    /**
+     * @param array $filter
+     * @param bool  $withExtra  Eager-load 'user' & 'pembayaranBulan' (dibutuhkan untuk cetak PDF).
+     *                          Halaman index tidak menampilkan relasi ini, jadi di-skip agar lebih cepat.
+     */
+    private function buildQuery(array $filter, bool $withExtra = false)
     {
         $tahunId = $filter['tahun_pelajaran_id'];
 
-        $query = Pembayaran::with([
-            'user',
-            'pembayaranBulan',
+        $query = Pembayaran::with(array_merge(
+            $withExtra ? ['user', 'pembayaranBulan'] : [],
+            [
             'siswa' => fn($q) => $q->with([
                 'siswaKelas' => fn($sq) => $sq
                     ->with('kelas')
@@ -174,7 +183,7 @@ class LaporanController extends Controller
                         $sq2->where('tahun_pelajaran_id', $tahunId)
                     ),
             ]),
-        ])
+        ]))
             ->when(
                 !empty($tahunId),
                 fn($q) =>
@@ -246,14 +255,248 @@ class LaporanController extends Controller
     }
 
     /**
+     * Bangun data ringkasan untuk halaman 2:
+     *  - target pemasukan per jenjang/kelas
+     *  - rekap setoran
+     *  - target per kelas
+     *  - siswa belum lunas
+     */
+    private function buildRingkasan(array $filter, ?string $tahunId): array
+    {
+        if (empty($tahunId)) {
+            return [
+                'target'         => [],
+                'setoran'        => [],
+                'targetPerKelas' => [],
+                'belumLunas'     => collect(),
+            ];
+        }
+
+        $jenjangFilter = $filter['jenjang'] ?? '';
+
+        // ── 1. Semua siswa aktif di tahun ini (dengan siswaKelas, bulan yg dibayar) ──
+        // Tidak difilter status='aktif' — siswa yang sudah nonaktif tapi masih punya
+        // bulan aktif (tagihan) atau pernah membayar di tahun ajaran ini tetap harus
+        // dihitung, agar target & realisasi tidak selisih dengan rekap di Excel.
+        $siswaKelasQuery = SiswaKelas::with(['siswa', 'kelas'])
+            ->where('tahun_pelajaran_id', $tahunId)
+            ->when($jenjangFilter, fn($q) =>
+                $q->whereHas('kelas', fn($kq) => $kq->where('jenjang', $jenjangFilter))
+            );
+
+        $semuaSiswaKelas = $siswaKelasQuery->get();
+
+        // ── 2. Ambil tahun ajaran (integer, contoh 2024 untuk TA 2024/2025) ──
+        $tahunPelajaran = TahunPelajaran::find($tahunId);
+        $tahunAjaran    = $tahunPelajaran
+            ? (int) explode('/', $tahunPelajaran->nama)[0]
+            : (int) now()->format('Y');
+
+        // Semua bulan aktif dalam 1 tahun ajaran (Jul–Jun): 12 bulan
+        $urutanBulan = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6];
+        $bulanPeriode = [];
+        foreach ($urutanBulan as $bln) {
+            $thn = ($bln >= 7) ? $tahunAjaran : $tahunAjaran + 1;
+            $bulanPeriode[] = sprintf('%04d-%02d', $thn, $bln);
+        }
+
+        // ── 3. Bulan yang sudah dibayar per siswa ────────────────────────────
+        // Ambil semua PembayaranBulan untuk tahun ini sekaligus (1 query)
+        $allPbByNiswa = \App\Models\PembayaranBulan::whereHas('pembayaran', fn($q) =>
+                $q->where('tahun_pelajaran_id', $tahunId)
+            )
+            ->get()
+            ->groupBy('siswa_id');
+
+        // ── 4. TARGET PEMASUKAN ──────────────────────────────────────────────
+        // Kelompokkan per jenjang
+        $targetPerJenjang = [];
+        foreach ($semuaSiswaKelas as $sk) {
+            $jenjang = $sk->kelas?->jenjang ?? ($sk->siswa?->jenjang ?? 'N/A');
+
+            // Bulan aktif siswa dalam tahun ajaran ini
+            $bulanAktif = $sk->siswa?->getBulanAktif($tahunAjaran) ?? [];
+            $jumlahBulan = count($bulanAktif);
+            if ($jumlahBulan === 0) continue;
+
+            if (!isset($targetPerJenjang[$jenjang])) {
+                $targetPerJenjang[$jenjang] = [
+                    'jumlah_siswa'       => 0,
+                    'target_spp_penuh'   => 0.0, // nominal_spp × bulan (bruto)
+                    'target_donatur'     => 0.0,
+                    'target_mamin'       => 0.0,
+                    'target_spp_bersih'  => 0.0, // (spp - donatur) × bulan
+                    'realisasi'          => 0.0,
+                ];
+            }
+
+            $targetPerJenjang[$jenjang]['jumlah_siswa']++;
+            $targetPerJenjang[$jenjang]['target_spp_penuh']  += (float) $sk->nominal_spp * $jumlahBulan;
+            $targetPerJenjang[$jenjang]['target_donatur']    += (float) $sk->nominal_donator * $jumlahBulan;
+            $targetPerJenjang[$jenjang]['target_mamin']      += (float) $sk->nominal_mamin * $jumlahBulan;
+            $targetPerJenjang[$jenjang]['target_spp_bersih'] += $sk->getTagihanPerBulan() * $jumlahBulan;
+        }
+
+        // Isi realisasi dari SEMUA pembayaran yang masuk (tanpa filter bulan/tanggal, per tahun penuh)
+        // Tidak lagi menunggu status setor — transaksi langsung tampil di laporan begitu masuk.
+        // Eager load siswa.siswaKelas.kelas agar tidak terjadi N+1 query saat hitung realisasi per kelas (langkah 6).
+        $allPembayaran = Pembayaran::where('tahun_pelajaran_id', $tahunId)
+            ->when($jenjangFilter, fn($q) =>
+                $q->whereHas('siswa', fn($sq) => $sq->where('jenjang', $jenjangFilter))
+            )
+            ->with([
+                'siswa' => fn($q) => $q->with([
+                    'siswaKelas' => fn($sq) => $sq
+                        ->where('tahun_pelajaran_id', $tahunId)
+                        ->with('kelas'),
+                ]),
+            ])
+            ->get();
+
+        foreach ($allPembayaran as $p) {
+            $jenjang = $p->siswa?->jenjang ?? 'N/A';
+            if (isset($targetPerJenjang[$jenjang])) {
+                // Diabaikan potongan kredit: realisasi = total_bayar + kredit_digunakan
+                $targetPerJenjang[$jenjang]['realisasi'] += $p->tagihan_bruto;
+            }
+        }
+
+        // ── 5. REKAP SETORAN ─────────────────────────────────────────────────
+        $setoranData = Setoran::with(['pembayaran' => fn($q) =>
+                $q->where('tahun_pelajaran_id', $tahunId)
+                  ->when($jenjangFilter, fn($sq) =>
+                      $sq->whereHas('siswa', fn($ssq) => $ssq->where('jenjang', $jenjangFilter))
+                  )
+                  ->with(['siswa' => fn($ssq) => $ssq->with([
+                      'siswaKelas' => fn($skq) => $skq
+                          ->where('tahun_pelajaran_id', $tahunId)
+                          ->with('kelas'),
+                  ])])
+            ])
+            ->where('tahun_pelajaran_id', $tahunId)
+            ->when($jenjangFilter, fn($q) => $q->where('jenjang', $jenjangFilter))
+            ->orderByDesc('tanggal_setoran')
+            ->get();
+
+        // Susun rekap setoran dikelompokkan nominal per kelas
+        $setoranRekap = $setoranData->map(function ($setoran) {
+            $perKelasSetoran = $setoran->pembayaran
+                ->groupBy(fn($p) =>
+                    $p->siswa?->siswaKelas->first()?->kelas?->nama ?? '-'
+                )
+                ->map(fn($grp) => [
+                    'jumlah'   => $grp->count(),
+                    'nominal'  => $grp->sum('total_bayar'),
+                ])
+                ->sortKeys();
+
+            return [
+                'id'               => $setoran->id,
+                'kode'             => $setoran->kode_setoran,
+                'tanggal'          => $setoran->tanggal_setoran,
+                'jenjang'          => $setoran->jenjang,
+                'total_keseluruhan'=> (float) $setoran->total_keseluruhan,
+                'keterangan'       => $setoran->keterangan,
+                'per_kelas'        => $perKelasSetoran,
+            ];
+        });
+
+        // ── 6. TARGET PER KELAS ──────────────────────────────────────────────
+        $targetPerKelas = [];
+        foreach ($semuaSiswaKelas as $sk) {
+            $namaKelas = $sk->kelas?->nama ?? '-';
+            $jenjang   = $sk->kelas?->jenjang ?? ($sk->siswa?->jenjang ?? 'N/A');
+
+            $bulanAktif  = $sk->siswa?->getBulanAktif($tahunAjaran) ?? [];
+            $jumlahBulan = count($bulanAktif);
+            if ($jumlahBulan === 0) continue;
+
+            $key = $jenjang . '|' . $namaKelas;
+            if (!isset($targetPerKelas[$key])) {
+                $targetPerKelas[$key] = [
+                    'kelas'         => $namaKelas,
+                    'jenjang'       => $jenjang,
+                    'jumlah_siswa'  => 0,
+                    'target'        => 0.0,
+                    'realisasi'     => 0.0,
+                ];
+            }
+            $targetPerKelas[$key]['jumlah_siswa']++;
+            $targetPerKelas[$key]['target'] += $sk->getTagihanPerBulan() * $jumlahBulan;
+        }
+
+        // Realisasi per kelas
+        foreach ($allPembayaran as $p) {
+            $namaKelas = $p->siswa?->siswaKelas->first()?->kelas?->nama ?? '-';
+            $jenjang = $p->siswa?->jenjang ?? 'N/A';
+            $key = $jenjang . '|' . $namaKelas;
+            if (isset($targetPerKelas[$key])) {
+                // Diabaikan potongan kredit: realisasi = total_bayar + kredit_digunakan
+                $targetPerKelas[$key]['realisasi'] += $p->tagihan_bruto;
+            }
+        }
+
+        // Sort: jenjang TK→SD→SMP, lalu nama kelas
+        $jenjangOrder = ['TK' => 0, 'SD' => 1, 'SMP' => 2];
+        usort($targetPerKelas, function ($a, $b) use ($jenjangOrder) {
+            $ja = $jenjangOrder[$a['jenjang']] ?? 9;
+            $jb = $jenjangOrder[$b['jenjang']] ?? 9;
+            if ($ja !== $jb) return $ja <=> $jb;
+            return strcmp($a['kelas'], $b['kelas']);
+        });
+
+        // ── 7. SISWA BELUM LUNAS ─────────────────────────────────────────────
+        // Siswa dianggap belum lunas jika ada bulan aktif yang belum dibayar
+        $belumLunas = collect();
+        foreach ($semuaSiswaKelas as $sk) {
+            $siswa = $sk->siswa;
+            if (!$siswa) continue;
+
+            $bulanAktif   = $siswa->getBulanAktif($tahunAjaran);
+            $bulanDibayar = $allPbByNiswa->get($siswa->id, collect())->pluck('bulan')->toArray();
+            $bulanBelum   = array_values(array_diff($bulanAktif, $bulanDibayar));
+
+            if (count($bulanBelum) === 0) continue;
+
+            $tagihanPerBulan = $sk->getTagihanPerBulan();
+            $sisaBayar       = $tagihanPerBulan * count($bulanBelum);
+
+            $belumLunas->push([
+                'siswa_id'         => $siswa->id,
+                'id_siswa'         => $siswa->id_siswa,
+                'nama'             => $siswa->nama,
+                'jenjang'          => $sk->kelas?->jenjang ?? $siswa->jenjang,
+                'kelas'            => $sk->kelas?->nama ?? '-',
+                'bulan_belum'      => $bulanBelum,
+                'jumlah_bulan'     => count($bulanBelum),
+                'tagihan_per_bulan'=> $tagihanPerBulan,
+                'sisa_tagihan'     => $sisaBayar,
+                'saldo_kredit'     => (float) $siswa->saldo_kredit,
+                'net_tagihan'      => $sisaBayar, // kredit diabaikan, tunggakan = sisa_tagihan kotor
+            ]);
+        }
+
+        // Sort: jenjang TK→SD→SMP, lalu nama kelas, lalu net_tagihan terbesar
+        $jenjangOrderBelumLunas = ['TK' => 0, 'SD' => 1, 'SMP' => 2];
+        $belumLunas = $belumLunas
+            ->sortBy(function ($item) use ($jenjangOrderBelumLunas) {
+                $jenjangIdx = $jenjangOrderBelumLunas[$item['jenjang']] ?? 9;
+                return sprintf('%d|%s', $jenjangIdx, $item['kelas']);
+            })
+            ->values();
+
+        return [
+            'target'         => $targetPerJenjang,
+            'setoran'        => $setoranRekap,
+            'targetPerKelas' => $targetPerKelas,
+            'belumLunas'     => $belumLunas,
+            'tahunAjaran'    => $tahunAjaran,
+            'tahunPelajaran' => $tahunPelajaran,
+        ];
+    }
+
+    /**
      * Buat nama file download berdasarkan periode filter yang aktif.
-     *
-     * Prioritas periode:
-     *   1. bulan          → laporan_sd_april-2025
-     *   2. tanggal_dari / tanggal_sampai → laporan_sd_2025-04-01_sd_2025-04-30
-     *   3. Fallback ke tahun pelajaran   → laporan_sd_2024-2025
-     *
-     * Jenjang & kelas juga disertakan bila ada.
      */
     private function buildNamaFile(string $prefix, array $filter): string
     {
@@ -261,30 +504,24 @@ class LaporanController extends Controller
 
         $parts = [$prefix];
 
-        // Jenjang
         if (!empty($filter['jenjang'])) {
             $parts[] = strtolower($filter['jenjang']);
         }
 
-        // Kelas
         if (!empty($filter['kelas'])) {
             $parts[] = 'kelas-' . strtolower($filter['kelas']);
         }
 
-        // Periode
         if (!empty($filter['bulan'])) {
-            // "2025-04" → "april-2025"
             $parts[] = Carbon::createFromFormat('Y-m', $filter['bulan'])
                 ->isoFormat('MMMM-YYYY');
         } elseif (!empty($filter['tanggal_dari']) || !empty($filter['tanggal_sampai'])) {
             if (!empty($filter['tanggal_dari']))   $parts[] = $filter['tanggal_dari'];
             if (!empty($filter['tanggal_sampai'])) $parts[] = 'sd_' . $filter['tanggal_sampai'];
         } else {
-            // Fallback: gunakan label tahun pelajaran, ganti "/" dengan "-"
             $parts[] = str_replace('/', '-', $this->getTahunLabel($filter['tahun_pelajaran_id']));
         }
 
-        // Gabungkan dengan underscore, buang karakter tidak aman untuk nama file
         $name = implode('_', $parts);
 
         return preg_replace('/[^\w\-]/', '_', $name);
@@ -292,19 +529,11 @@ class LaporanController extends Controller
 
     /**
      * Bangun array $settingData untuk view cetak.
-     *
-     * Setiap sekolah menyimpan datanya sendiri (tidak ada global setting).
-     *
-     * • $jenjang kosong  → mode yayasan: ambil nama_yayasan + alamat dari SD
-     *                       sebagai referensi (atau fallback jika belum diisi),
-     *                       tanpa logo.
-     * • $jenjang terisi  → mode per-jenjang: semua data dari setting jenjang tsb.
      */
     private function buildSettingData(string $jenjang): array
     {
-        $all = Setting::allIndexed(); // ['TK' => ..., 'SD' => ..., 'SMP' => ...]
+        $all = Setting::allIndexed();
 
-        // Helper: konversi path storage → base64 data URI untuk DomPDF
         $toBase64 = function (?string $path): ?string {
             if (!$path || !Storage::disk('public')->exists($path)) return null;
             $mime = Storage::disk('public')->mimeType($path);
@@ -313,9 +542,6 @@ class LaporanController extends Controller
         };
 
         if (empty($jenjang)) {
-            // ── Mode Yayasan ──────────────────────────────────────────────────
-            // Tidak ada global setting; gunakan SD sebagai referensi data yayasan,
-            // dengan fallback ke TK atau SMP jika SD belum diisi.
             $ref = $all['SD'] ?? $all['TK'] ?? $all['SMP'] ?? null;
 
             $namaYayasan = $ref?->nama_yayasan ?: 'Yayasan Pendidikan Kristen';
@@ -330,7 +556,7 @@ class LaporanController extends Controller
                 'alamat'            => $alamat,
                 'telepon'           => $telepon,
                 'kota'              => $kota,
-                'logo_b64'          => null, // logo per-sekolah, tidak ada logo yayasan
+                'logo_b64'          => null,
                 'ttd_kiri_jabatan'  => 'Ketua Yayasan',
                 'ttd_kiri_nama'     => '',
                 'ttd_kiri_nip'      => '',
@@ -341,7 +567,6 @@ class LaporanController extends Controller
             ];
         }
 
-        // ── Mode Per Jenjang ──────────────────────────────────────────────────
         $s = $all[$jenjang] ?? Setting::forJenjang($jenjang);
 
         $namaYayasan = $s->nama_yayasan ?: 'Yayasan Pendidikan Kristen';

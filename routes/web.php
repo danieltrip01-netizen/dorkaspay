@@ -5,6 +5,7 @@ use App\Http\Controllers\SiswaController;
 use App\Http\Controllers\PembayaranController;
 use App\Http\Controllers\SetoranController;
 use App\Http\Controllers\LaporanController;
+use App\Http\Controllers\LaporanRingkasanController;
 use App\Http\Controllers\CetakController;
 use App\Http\Controllers\SiswaImportController;
 use App\Http\Controllers\SettingController;
@@ -14,7 +15,6 @@ use App\Http\Controllers\TahunAjaranController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RiwayatPublikController;
 use App\Http\Controllers\BuktiBayarController;
-
 use Illuminate\Support\Facades\Route;
 
 // Redirect root ke dashboard
@@ -27,22 +27,21 @@ require __DIR__ . '/auth.php';
 Route::get('/riwayat/{siswa}/riwayat-pembayaran', [RiwayatPublikController::class, 'show'])
     ->name('siswa.riwayat.publik')
     ->middleware('signed'); // <-- validasi signed URL otomatis oleh Laravel
- 
+
 // Protected routes
 Route::middleware(['auth'])->group(function () {
-    
+
     // ── Profil ──────────────────────────────────────────────────────────────
-    Route::get('/profile',          [ProfileController::class, 'edit'])           ->name('profile.edit');
-    Route::patch('/profile',        [ProfileController::class, 'update'])         ->name('profile.update');
-    Route::put('/profile/password', [ProfileController::class, 'updatePassword']) ->name('password.update');
-    Route::delete('/profile',       [ProfileController::class, 'destroy'])        ->name('profile.destroy');
-    
+    Route::get('/profile',          [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile',        [ProfileController::class, 'update'])->name('profile.update');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('password.update');
+    Route::delete('/profile',       [ProfileController::class, 'destroy'])->name('profile.destroy');
+
     Route::get('/siswa/generate-id', function (\Illuminate\Http\Request $request) {
         $jenjang = strtoupper($request->input('jenjang', 'SD'));
         return response()->json([
             'id_siswa' => \App\Models\Siswa::generateIdSiswa($jenjang),
         ]);
-        
     })->name('siswa.generate-id');
 
 
@@ -64,7 +63,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/siswa/{siswa}/data', [PembayaranController::class, 'getSiswaData'])->name('siswa.data');
     Route::get('/pembayaran/preview', [PembayaranController::class, 'preview'])->name('pembayaran.preview');
     Route::get('pembayaran/{pembayaran}/bukti', [BuktibayarController::class, 'cetak'])
-     ->name('pembayaran.bukti');
+        ->name('pembayaran.bukti');
     Route::resource('pembayaran', PembayaranController::class);
 
     // === SETORAN ===
@@ -74,6 +73,7 @@ Route::middleware(['auth'])->group(function () {
     // === LAPORAN ===
     Route::get('/laporan', [LaporanController::class, 'index'])->name('laporan.index');
     Route::get('/laporan/export-pdf', [LaporanController::class, 'exportPdf'])->name('laporan.pdf');
+    Route::get('/laporan/export-pdf-ringkasan', [LaporanRingkasanController::class, 'export'])->name('laporan.pdf.ringkasan');
     Route::get('/laporan/export-excel', [LaporanController::class, 'exportExcel'])->name('laporan.excel');
 
     // === CETAK KARTU ===

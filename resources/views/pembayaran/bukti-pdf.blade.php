@@ -34,8 +34,8 @@
         display: block;
     }
     table.kop td.kop-text { vertical-align: middle; }
-    .kop-yayasan { font-size: 8pt; color: #64748b; font-family: 'DejaVu Sans', sans-serif; }
-    .kop-sekolah { font-size: 14pt; font-weight: bold; color: #0c1e3e; line-height: 1.3; font-family: 'DejaVu Sans', sans-serif; }
+    .kop-yayasan { font-size: 6.5pt; color: #64748b; font-family: 'DejaVu Sans', sans-serif; }
+    .kop-sekolah { font-size: 10pt; font-weight: bold; color: #0c1e3e; line-height: 1.3; font-family: 'DejaVu Sans', sans-serif; }
     .kop-tagline { font-size: 6pt; color: #94a3b8; margin-top: 1pt; font-family: 'DejaVu Sans', sans-serif; }
 
     .divider-double {
@@ -154,6 +154,19 @@
         <td class="lbl">Periode</td>
         <td class="sep">:</td>
         <td class="val">{{ $bulanList }}</td>
+    </tr>
+    <tr>
+        <td class="lbl">Metode Bayar</td>
+        <td class="sep">:</td>
+        <td class="val">
+            @if(($pembayaran->kredit_digunakan ?? 0) > 0)
+                Kredit Rp {{ number_format($pembayaran->kredit_digunakan, 0, ',', '.') }}
+                &nbsp;+&nbsp;
+                Cash Rp {{ number_format($pembayaran->total_bayar, 0, ',', '.') }}
+            @else
+                Cash
+            @endif
+        </td>
     </tr>
 </table>
 

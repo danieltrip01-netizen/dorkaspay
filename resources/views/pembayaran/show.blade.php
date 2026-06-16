@@ -87,6 +87,31 @@
                         <span style="color:var(--ink-muted);">({{ $pembayaran->jumlah_bulan }} bulan)</span>
                     </td>
                 </tr>
+                <tr style="background:var(--bg);">
+                    <td class="ps-4 py-3 fw-600" style="color:var(--ink-muted);">Metode Bayar</td>
+                    <td class="py-3 pe-4">
+                        @if(($pembayaran->kredit_digunakan ?? 0) > 0)
+                            <div class="d-flex flex-wrap gap-1">
+                                <span class="badge"
+                                      style="background:#fef9c3;color:#92400e;
+                                             border:1px solid #fcd34d;font-size:.75rem;font-weight:600;">
+                                    <i class="bi bi-wallet2 me-1"></i>Kredit −Rp {{ number_format($pembayaran->kredit_digunakan, 0, ',', '.') }}
+                                </span>
+                                <span class="badge"
+                                      style="background:#d1fae5;color:#059669;
+                                             border:1px solid #6ee7b7;font-size:.75rem;font-weight:600;">
+                                    <i class="bi bi-cash me-1"></i>Cash Rp {{ number_format($pembayaran->total_bayar, 0, ',', '.') }}
+                                </span>
+                            </div>
+                        @else
+                            <span class="badge"
+                                  style="background:#d1fae5;color:#059669;
+                                         border:1px solid #6ee7b7;font-size:.75rem;font-weight:600;">
+                                <i class="bi bi-cash me-1"></i>Cash
+                            </span>
+                        @endif
+                    </td>
+                </tr>
 
                 {{-- Rincian biaya --}}
                 <tr style="background:var(--bg);">
@@ -127,6 +152,12 @@
                     </td>
                 </tr>
                 @endif
+                <tr style="border-top: 1px solid var(--border);">
+                    <td class="ps-4 py-3 fw-600" style="color:var(--ink-muted);">Total Tagihan</td>
+                    <td class="py-3 pe-4 fw-600" style="color:var(--navy);">
+                        Rp {{ number_format($pembayaran->tagihan_bruto, 0, ',', '.') }}
+                    </td>
+                </tr>
                 @if(($pembayaran->kredit_digunakan ?? 0) > 0)
                 <tr>
                     <td class="ps-4 py-3 fw-600" style="color:var(--ink-muted);">Kredit Digunakan</td>

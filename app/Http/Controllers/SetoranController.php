@@ -145,14 +145,17 @@ class SetoranController extends Controller
                 ->with('error', 'Tidak ada pembayaran valid yang bisa disetorkan.');
         }
 
-        // total_nominal      = SPP bersih (total_bayar dikurangi mamin)
+        // total_nominal      = SPP bersih (tagihan_bruto dikurangi mamin)
         // total_mamin        = total mamin semua transaksi
-        // total_keseluruhan  = total uang diterima dari orang tua = sum(total_bayar)
+        // total_keseluruhan  = total tagihan SEBELUM kredit (sum tagihanBruto)
+        // Alasan: kredit hanya untuk potongan pembayaran, tapi nominal transaksi tetap utuh
         $totalMamin       = $pembayaranList->sum('nominal_mamin');
         $totalNominal     = $pembayaranList->sum(
-            fn($p) => (float) $p->total_bayar - (float) $p->nominal_mamin
+            fn($p) => (float) $p->tagihanBruto - (float) $p->nominal_mamin
         );
-        $totalKeseluruhan = $pembayaranList->sum('total_bayar');
+        $totalKeseluruhan = $pembayaranList->sum(
+            fn($p) => (float) $p->tagihanBruto
+        );
 
         $setoran = DB::transaction(function () use ($validated, $tahunPelajaran, $pembayaranList, $totalNominal, $totalMamin, $totalKeseluruhan) {
             $setoran = Setoran::create([

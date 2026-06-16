@@ -155,8 +155,8 @@
                         <th>Nama Siswa</th>
                         <th>Kelas</th>
                         <th>Bulan</th>
-                        <th class="text-end">Total</th>
-                        <th>Kredit</th>
+                        <th class="text-end">Total Tagihan</th>
+                        <th>Keterangan</th>
                         <th>Status Setor</th>
                         <th class="text-center" style="width:120px">Aksi</th>
                     </tr>
@@ -212,18 +212,30 @@
                             </span>
                         </td>
                         <td class="text-end fw-600 text-nowrap" style="color:var(--green);">
-                            Rp {{ number_format($p->total_bayar, 0, ',', '.') }}
+                            Rp {{ number_format($p->tagihan_bruto, 0, ',', '.') }}
                         </td>
                         <td class="small text-nowrap">
                             @if(($p->kredit_digunakan ?? 0) > 0)
-                                <span class="badge"
-                                      style="background:#fef9c3;color:#92400e;
-                                             border:1px solid #fcd34d;font-size:.72rem;"
-                                      title="Kredit digunakan">
-                                    −Rp {{ number_format($p->kredit_digunakan, 0, ',', '.') }}
-                                </span>
+                                <div class="d-flex flex-column gap-1">
+                                    <span class="badge"
+                                          style="background:#fef9c3;color:#92400e;
+                                                 border:1px solid #fcd34d;font-size:.72rem;"
+                                          title="Kredit yang digunakan">
+                                        <i class="bi bi-wallet2 me-1"></i>Kredit −Rp {{ number_format($p->kredit_digunakan, 0, ',', '.') }}
+                                    </span>
+                                    <span class="badge"
+                                          style="background:#d1fae5;color:#059669;
+                                                 border:1px solid #6ee7b7;font-size:.72rem;"
+                                          title="Sisa dibayar cash">
+                                        <i class="bi bi-cash me-1"></i>Cash Rp {{ number_format($p->total_bayar, 0, ',', '.') }}
+                                    </span>
+                                </div>
                             @else
-                                <span style="color:var(--ink-faint);">—</span>
+                                <span class="badge"
+                                      style="background:#d1fae5;color:#059669;
+                                             border:1px solid #6ee7b7;font-size:.72rem;">
+                                    <i class="bi bi-cash me-1"></i>Cash
+                                </span>
                             @endif
                         </td>
                         <td>

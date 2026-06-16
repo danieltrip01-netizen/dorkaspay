@@ -54,7 +54,87 @@ $jStyle = match($siswa->jenjang) {
                 <div class="text-muted small">Tidak ada saldo kredit</div>
                 @endif
             </div>
-        </div>        
+        </div>
+
+        {{-- Form Tambah Kredit --}}
+        <div class="card">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-bold" style="color:var(--primary)">
+                    <i class="bi bi-plus-circle me-2"></i>Tambah Kredit
+                </h6>
+            </div>
+            <div class="card-body">
+
+                {{-- Kalkulator cepat --}}
+                <div class="rounded p-3 mb-3" style="background:#f8fafc;border:1px solid #e2e8f0">
+                    <div class="small fw-bold mb-2" style="color:var(--primary)">
+                        <i class="bi bi-calculator me-1"></i>Kalkulator Cepat
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small mb-1">Selisih (Rp)</label>
+                            <input type="number" id="calcSelisih" class="form-control form-control-sm"
+                                   placeholder="mis. 50000" min="0">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small mb-1">× Bulan</label>
+                            <input type="number" id="calcBulan" class="form-control form-control-sm"
+                                   placeholder="mis. 3" min="1">
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-outline-primary btn-sm w-100" onclick="hitung()">
+                        <i class="bi bi-calculator me-1"></i>Hitung &amp; Isi Otomatis
+                    </button>
+                    <div id="calcResult" class="mt-2 small text-success fw-bold" style="display:none">
+                        Total: Rp <span id="calcAngka">0</span>
+                    </div>
+                </div>
+
+                @if(session('success'))
+                <div class="alert alert-success alert-dismissible py-2 small mb-3" role="alert">
+                    <i class="bi bi-check-circle me-1"></i>{{ session('success') }}
+                    <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+                </div>
+                @endif
+
+                @if(session('error'))
+                <div class="alert alert-danger alert-dismissible py-2 small mb-3" role="alert">
+                    <i class="bi bi-exclamation-circle me-1"></i>{{ session('error') }}
+                    <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert"></button>
+                </div>
+                @endif
+
+                <form method="POST" action="{{ route('kredit.store', $siswa) }}">
+                    @csrf
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold mb-1">Jumlah Kredit (Rp)</label>
+                        <input type="number" id="inputJumlah" name="jumlah"
+                               class="form-control form-control-sm @error('jumlah') is-invalid @enderror"
+                               placeholder="mis. 150000" min="1000"
+                               value="{{ old('jumlah') }}">
+                        @error('jumlah')
+                        <div class="invalid-feedback small">{{ $message }}</div>
+                        @enderror
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold mb-1">Keterangan</label>
+                        <input type="text" name="keterangan"
+                               class="form-control form-control-sm @error('keterangan') is-invalid @enderror"
+                               placeholder="mis. Kelebihan bayar bulan Januari"
+                               value="{{ old('keterangan') }}">
+                        @error('keterangan')
+                        <div class="invalid-feedback small">{{ $message }}</div>
+                        @enderror
+                    </div>
+                    <button type="submit" class="btn btn-sm w-100"
+                            style="background:var(--primary);color:#fff;border:none">
+                        <i class="bi bi-plus-circle me-1"></i>Tambah Kredit
+                    </button>
+                </form>
+
+            </div>
+        </div>
+
     </div>
 
     {{-- ═══ Kanan: Riwayat Log ═══ --}}

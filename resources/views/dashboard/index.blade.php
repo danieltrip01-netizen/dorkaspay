@@ -219,20 +219,19 @@
                 </div>
             </x-slot:headerRight>
 
-            {{-- List: Lunas Semester --}}
-            <div id="listLunas" class="semester-list">
-                @forelse($siswaLunasSemester as $s)
-                    <x-dashboard.feed-siswa-item :siswa="$s" :hideButton="true" />
-                @empty
-                    <x-dashboard.empty-state
-                        icon="hourglass-split"
-                        iconVariant="warning"
-                        message="Belum ada yang lunas."
-                        sub="Belum ada siswa yang menyelesaikan semua 12 bulan."
-                    />
-                @endforelse
-            </div>
-
+           {{-- List: Lunas Semester --}}
+<div id="listLunas" class="semester-list">
+    @forelse($siswaLunasSemester as $s)
+        <x-dashboard.feed-siswa-item :siswa="$s" :hideButton="true" />
+    @empty
+        <x-dashboard.empty-state
+            icon="hourglass-split"
+            iconVariant="warning"
+            message="Belum ada yang lunas."
+            sub="Belum ada siswa yang menyelesaikan semua 12 bulan."
+        />
+    @endforelse
+</div>
             {{-- List: Belum Lunas Semester 1 --}}
             <div id="listBelumSmt1" class="semester-list d-none">
                 @forelse($siswaBelumLunasSmt1 as $s)

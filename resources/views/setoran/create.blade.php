@@ -149,7 +149,7 @@
                         <span>
                             <i class="bi bi-cash me-1"></i>
                             Total: <strong style="color:var(--green)">
-                                Rp {{ number_format($pembayaranBelumSetor->sum('total_bayar'), 0, ',', '.') }}
+                                Rp {{ number_format($pembayaranBelumSetor->sum(fn($p) => (float)$p->tagihanBruto), 0, ',', '.') }}
                             </strong>
                         </span>
                     </div>
@@ -176,8 +176,8 @@
                         <tbody>
                             @foreach($pembayaranBelumSetor as $p)
                             <tr class="tr-bayar"
-                                data-total="{{ $p->total_bayar }}"
-                                data-spp="{{ $p->total_bayar - $p->nominal_mamin }}"
+                                data-total="{{ $p->tagihanBruto }}"
+                                data-spp="{{ $p->tagihanBruto - $p->nominal_mamin }}"
                                 data-mamin="{{ $p->nominal_mamin }}">
                                 <td>
                                     <input type="checkbox"
@@ -216,7 +216,7 @@
                                     </span>
                                 </td>
                                 <td class="text-end" style="font-size:.85rem;color:var(--ink-soft)">
-                                    Rp {{ number_format($p->total_bayar - $p->nominal_mamin, 0, ',', '.') }}
+                                    Rp {{ number_format($p->tagihanBruto - $p->nominal_mamin, 0, ',', '.') }}
                                 </td>
                                 @if($jenjang === 'TK')
                                 <td class="text-end" style="font-size:.85rem;color:#6366f1">
@@ -228,7 +228,7 @@
                                 </td>
                                 @endif
                                 <td class="text-end fw-bold" style="font-size:.85rem;color:var(--green)">
-                                    Rp {{ number_format($p->total_bayar, 0, ',', '.') }}
+                                    Rp {{ number_format($p->tagihanBruto, 0, ',', '.') }}
                                 </td>
                             </tr>
                             @endforeach

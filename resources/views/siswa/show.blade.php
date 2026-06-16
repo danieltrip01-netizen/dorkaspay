@@ -29,6 +29,9 @@
             <a href="{{ route('pembayaran.create', ['siswa_id' => $siswa->id]) }}" class="btn btn-primary btn-sm">
                 <i class="bi bi-plus-circle me-1"></i>Bayar SPP
             </a>
+            <a href="{{ route('kredit.create', $siswa) }}" class="btn btn-success btn-sm">
+                <i class="bi bi-wallet2 me-1"></i>Kredit
+            </a>
             <a href="{{ route('siswa.edit', $siswa) }}" class="btn btn-outline-warning btn-sm">
                 <i class="bi bi-pencil me-1"></i>Edit
             </a>

@@ -436,6 +436,7 @@ class PembayaranController extends Controller
     /**
      * GET /pembayaran/preview
      * Kalkulasi tagihan real-time dari JS (opsional).
+     * Menampilkan tagihan bruto (sebelum kredit) agar user tahu nominal asli.
      */
     public function preview(Request $request)
     {

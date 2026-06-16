@@ -420,9 +420,8 @@
                               placeholder="Catatan pembayaran...">{{ old('keterangan') }}</textarea>
                 </div>
 
-                <button type="submit" class="btn btn-success w-100 mt-3"
-                        id="btnSubmitLanjut" disabled
-                        onclick="document.getElementById('afterSaveMode').value='continue'">
+                <button type="button" class="btn btn-success w-100 mt-3"
+                        id="btnSubmitLanjut" disabled>
                     <i class="bi bi-arrow-right-circle me-1"></i>Simpan &amp; Lanjut
                 </button>
 
@@ -438,7 +437,69 @@
 </div>
 </form>
 
-</div>
+{{-- ── Modal Konfirmasi Pembayaran ─────────────────────────────────────────── --}}
+<div class="modal fade" id="modalKonfirmasi" tabindex="-1" aria-labelledby="modalKonfirmasiLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius:var(--r-xl,1rem);border:none;overflow:hidden;">
+
+            <div class="modal-header" style="background:var(--navy);border:none;">
+                <h6 class="modal-title fw-bold mb-0" id="modalKonfirmasiLabel" style="color:#fff;">
+                    <i class="bi bi-receipt-cutoff me-2"></i>Konfirmasi Pembayaran
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body px-4 py-3">
+
+                {{-- Siswa --}}
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <div style="width:36px;height:36px;border-radius:50%;
+                                background:var(--blue-pale);border:1.5px solid var(--blue-light);
+                                display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                        <i class="bi bi-person-fill" style="color:var(--blue);font-size:1rem;"></i>
+                    </div>
+                    <div>
+                        <div style="font-size:.75rem;color:var(--ink-muted);">Siswa</div>
+                        <strong id="konfSiswa" style="color:var(--navy);font-size:.95rem;">—</strong>
+                    </div>
+                </div>
+
+                {{-- Bulan terpilih --}}
+                <div class="mb-3">
+                    <div style="font-size:.75rem;color:var(--ink-muted);margin-bottom:.4rem;">
+                        <i class="bi bi-calendar3 me-1"></i>Bulan yang dibayar
+                    </div>
+                    <div id="konfBulanList" class="d-flex flex-wrap gap-1"></div>
+                </div>
+
+                {{-- Total --}}
+                <div class="rounded-3 px-3 py-2"
+                     style="background:var(--bg);border:1.5px solid var(--border);">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span style="font-size:.85rem;color:var(--ink-muted);">Total Pembayaran</span>
+                        <strong id="konfTotal" style="font-size:1.1rem;color:var(--green);">Rp 0</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mt-1">
+                        <span style="font-size:.8rem;color:var(--ink-muted);">Tanggal Bayar</span>
+                        <span id="konfTanggal" style="font-size:.8rem;color:var(--ink-soft);font-weight:600;">—</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="modal-footer border-0 px-4 pb-4 pt-2 gap-2">
+                <button type="button" class="btn btn-outline-secondary flex-fill"
+                        data-bs-dismiss="modal">
+                    <i class="bi bi-x-circle me-1"></i>Batal
+                </button>
+                <button type="button" class="btn btn-success flex-fill fw-bold"
+                        id="btnKonfirmasiSimpan">
+                    <i class="bi bi-check-circle me-1"></i>Ya, Simpan
+                </button>
+            </div>
+
+        </div>
+    </div>
 </div>
 @endsection
 
@@ -949,12 +1010,63 @@ function fmt(n) {
     });
 @endif
 
+// ─── Konfirmasi sebelum submit ────────────────────────────────────────────────
+const NAMA_BULAN = {
+    '01':'Januari','02':'Februari','03':'Maret','04':'April',
+    '05':'Mei','06':'Juni','07':'Juli','08':'Agustus',
+    '09':'September','10':'Oktober','11':'November','12':'Desember'
+};
+
+function bukaModalKonfirmasi() {
+    if (!siswaData || bulanTerpilih.length === 0) return;
+
+    // Isi nama siswa
+    document.getElementById('konfSiswa').textContent = siswaData.nama ?? '—';
+
+    // Isi daftar bulan — urutkan kronologis lalu render sebagai badge
+    const sorted = [...bulanTerpilih].sort();
+    document.getElementById('konfBulanList').innerHTML = sorted.map(p => {
+        const [tahun, bln] = p.split('-');
+        return `<span style="display:inline-block;padding:.2rem .6rem;font-size:.78rem;font-weight:600;
+                             border-radius:999px;background:var(--blue-pale);
+                             border:1px solid var(--blue-light);color:var(--blue-dark);">
+                    ${NAMA_BULAN[bln]} ${tahun}
+                </span>`;
+    }).join('');
+
+    // Isi total — ambil dari grandTotal yang sudah dihitung updateRingkasan
+    document.getElementById('konfTotal').textContent =
+        document.getElementById('grandTotal').textContent;
+
+    // Isi tanggal bayar
+    const tgl = document.querySelector('input[name="tanggal_bayar"]').value;
+    if (tgl) {
+        const d = new Date(tgl);
+        document.getElementById('konfTanggal').textContent =
+            d.toLocaleDateString('id-ID', { day:'numeric', month:'long', year:'numeric' });
+    }
+
+    const modal = new bootstrap.Modal(document.getElementById('modalKonfirmasi'));
+    document.getElementById('modalKonfirmasi').addEventListener('shown.bs.modal', function () {
+        document.getElementById('btnKonfirmasiSimpan').focus();
+    }, { once: true });
+    modal.show();
+}
+
+document.getElementById('btnSubmitLanjut').addEventListener('click', bukaModalKonfirmasi);
+
+document.getElementById('btnKonfirmasiSimpan').addEventListener('click', function () {
+    document.getElementById('afterSaveMode').value = 'continue';
+    bootstrap.Modal.getInstance(document.getElementById('modalKonfirmasi')).hide();
+    document.getElementById('formPembayaran').submit();
+});
+
 // ─── Simpan dengan tombol Enter ───────────────────────────────────────────────
 document.getElementById('formPembayaran').addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') {
         e.preventDefault();
         const btn = document.getElementById('btnSubmitLanjut');
-        if (!btn.disabled) btn.click();
+        if (!btn.disabled) bukaModalKonfirmasi();
     }
 });
 </script>
